@@ -3,12 +3,16 @@ import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getClient, deleteClient } from '../api/index.js'
 import StatusBadge from '../components/StatusBadge.vue'
+import ConfirmModal from '../components/ConfirmModal.vue'
+import { useToast } from '../composables/useToast.js'
 
 const route = useRoute()
 const router = useRouter()
+const toast = useToast()
 const client = ref(null)
 const loading = ref(true)
 const error = ref(null)
+const showDeleteModal = ref(false)
 
 const loadClient = async () => {
   loading.value = true
@@ -21,13 +25,14 @@ const loadClient = async () => {
   }
 }
 
-const handleDelete = async () => {
-  if (!confirm(`Delete "${client.value.name}"?`)) return
+const confirmDelete = async () => {
+  showDeleteModal.value = false
   try {
     await deleteClient(client.value.id)
+    toast.success(`"${client.value.name}" deleted.`)
     router.push('/clients')
   } catch (err) {
-    alert(err.response?.data?.error || 'Could not delete client.')
+    toast.error(err.response?.data?.error || 'Could not delete client.')
   }
 }
 
@@ -61,10 +66,19 @@ onMounted(loadClient)
             <i class="bi bi-building me-2 text-muted"></i>{{ client.name }}
           </h1>
         </div>
-        <button class="btn btn-outline-danger" @click="handleDelete">
+        <button class="btn btn-outline-danger" @click="showDeleteModal = true">
           <i class="bi bi-trash me-1"></i>Delete
         </button>
       </div>
+
+      <ConfirmModal
+        :show="showDeleteModal"
+        title="Delete Client"
+        :message="`Delete &quot;${client.name}&quot;?`"
+        confirm-text="Delete"
+        @confirm="confirmDelete"
+        @cancel="showDeleteModal = false"
+      />
 
       <div class="row g-3 mb-4">
         <div class="col-md-6">

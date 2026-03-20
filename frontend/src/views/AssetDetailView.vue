@@ -3,13 +3,19 @@ import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getAsset, getAssetAudit, toggleAsset, decommissionAsset, deleteAsset } from '../api/index.js'
 import StatusBadge from '../components/StatusBadge.vue'
+import ConfirmModal from '../components/ConfirmModal.vue'
+import { useToast } from '../composables/useToast.js'
 
 const route = useRoute()
 const router = useRouter()
+const toast = useToast()
 const asset = ref(null)
 const auditLogs = ref([])
 const loading = ref(true)
 const error = ref(null)
+
+const showDeleteModal = ref(false)
+const showDecommissionModal = ref(false)
 
 const loadAsset = async () => {
   loading.value = true
@@ -25,20 +31,35 @@ const loadAsset = async () => {
 }
 
 const handleToggle = async () => {
-  await toggleAsset(asset.value.id)
-  loadAsset()
+  try {
+    await toggleAsset(asset.value.id)
+    toast.success(`"${asset.value.name}" status toggled.`)
+    loadAsset()
+  } catch (err) {
+    toast.error(err.response?.data?.error || 'Failed to toggle status.')
+  }
 }
 
-const handleDecommission = async () => {
-  if (!confirm('Mark this asset as retired? This should only be done when the device is being removed from service.')) return
-  await decommissionAsset(asset.value.id)
-  loadAsset()
+const confirmDecommission = async () => {
+  showDecommissionModal.value = false
+  try {
+    await decommissionAsset(asset.value.id)
+    toast.warning(`"${asset.value.name}" has been decommissioned.`)
+    loadAsset()
+  } catch (err) {
+    toast.error(err.response?.data?.error || 'Failed to decommission asset.')
+  }
 }
 
-const handleDelete = async () => {
-  if (!confirm(`Permanently delete "${asset.value.name}"?`)) return
-  await deleteAsset(asset.value.id)
-  router.push('/assets')
+const confirmDelete = async () => {
+  showDeleteModal.value = false
+  try {
+    await deleteAsset(asset.value.id)
+    toast.success(`"${asset.value.name}" deleted.`)
+    router.push('/assets')
+  } catch (err) {
+    toast.error(err.response?.data?.error || 'Failed to delete asset.')
+  }
 }
 
 const formatDate = (iso) => {
@@ -145,14 +166,33 @@ onMounted(loadAsset)
         <button
           v-if="asset.status !== 'retired'"
           class="btn btn-outline-secondary"
-          @click="handleDecommission"
+          @click="showDecommissionModal = true"
         >
           <i class="bi bi-archive me-1"></i>Decommission
         </button>
-        <button class="btn btn-outline-danger ms-auto" @click="handleDelete">
+        <button class="btn btn-outline-danger ms-auto" @click="showDeleteModal = true">
           <i class="bi bi-trash me-1"></i>Delete Asset
         </button>
       </div>
+
+      <ConfirmModal
+        :show="showDecommissionModal"
+        title="Decommission Asset"
+        message="Mark this asset as retired? This should only be done when the device is being removed from service."
+        confirm-text="Decommission"
+        confirm-variant="warning"
+        @confirm="confirmDecommission"
+        @cancel="showDecommissionModal = false"
+      />
+
+      <ConfirmModal
+        :show="showDeleteModal"
+        title="Delete Asset"
+        :message="`Permanently delete &quot;${asset.name}&quot;? This cannot be undone.`"
+        confirm-text="Delete"
+        @confirm="confirmDelete"
+        @cancel="showDeleteModal = false"
+      />
     </div>
   </div>
 </template>

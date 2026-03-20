@@ -2,10 +2,16 @@
 import { ref, onMounted } from 'vue'
 import { getClients, deleteClient } from '../api/index.js'
 import ClientCard from '../components/ClientCard.vue'
+import ConfirmModal from '../components/ConfirmModal.vue'
+import { useToast } from '../composables/useToast.js'
 
+const toast = useToast()
 const clients = ref([])
 const loading = ref(true)
 const error = ref(null)
+
+const showDeleteModal = ref(false)
+const clientToDelete = ref(null)
 
 const fetchClients = async () => {
   loading.value = true
@@ -21,14 +27,20 @@ const fetchClients = async () => {
   }
 }
 
-const handleDelete = async (client) => {
-  if (!confirm(`Delete "${client.name}"?`)) return
+const promptDelete = (client) => {
+  clientToDelete.value = client
+  showDeleteModal.value = true
+}
+
+const confirmDelete = async () => {
+  const client = clientToDelete.value
+  showDeleteModal.value = false
   try {
     await deleteClient(client.id)
+    toast.success(`"${client.name}" deleted.`)
     fetchClients()
   } catch (err) {
-    const msg = err.response?.data?.error || 'Could not delete client.'
-    alert(msg)
+    toast.error(err.response?.data?.error || 'Could not delete client.')
   }
 }
 
@@ -56,8 +68,17 @@ onMounted(fetchClients)
         No clients found.
       </div>
       <div v-for="client in clients" :key="client.id" class="col-md-6 col-lg-4">
-        <ClientCard :client="client" @delete="handleDelete" />
+        <ClientCard :client="client" @delete="promptDelete" />
       </div>
     </div>
+
+    <ConfirmModal
+      :show="showDeleteModal"
+      title="Delete Client"
+      :message="`Delete &quot;${clientToDelete?.name}&quot;?`"
+      confirm-text="Delete"
+      @confirm="confirmDelete"
+      @cancel="showDeleteModal = false"
+    />
   </div>
 </template>

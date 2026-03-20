@@ -1,5 +1,10 @@
+<script setup>
+import ToastContainer from './components/ToastContainer.vue'
+</script>
+
 <template>
   <div>
+    <ToastContainer />
     <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
       <div class="container">
         <router-link class="navbar-brand fw-bold" to="/">

@@ -1,10 +1,11 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { createAsset } from '../api/index.js'
-import { getClients } from '../api/index.js'
+import { createAsset, getClients } from '../api/index.js'
+import { useToast } from '../composables/useToast.js'
 
 const router = useRouter()
+const toast = useToast()
 const clients = ref([])
 const saving = ref(false)
 const loading = ref(true)
@@ -44,6 +45,7 @@ const handleSubmit = async () => {
     if (!payload.assigned_to) delete payload.assigned_to
     if (!payload.notes) delete payload.notes
     const asset = await createAsset(payload)
+    toast.success(`"${asset.name}" created.`)
     router.push(`/assets/${asset.id}`)
   } catch (err) {
     error.value = err.response?.data?.error || 'Failed to create asset.'

@@ -3,9 +3,12 @@ import { ref, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getAssets, toggleAsset, deleteAsset } from '../api/index.js'
 import AssetTable from '../components/AssetTable.vue'
+import ConfirmModal from '../components/ConfirmModal.vue'
+import { useToast } from '../composables/useToast.js'
 
 const route = useRoute()
 const router = useRouter()
+const toast = useToast()
 
 const assets = ref([])
 const total = ref(0)
@@ -17,7 +20,19 @@ const filterStatus = ref(route.query.status || '')
 const loading = ref(false)
 const error = ref(null)
 
+const showDeleteModal = ref(false)
+const assetToDelete = ref(null)
+
 const formatDate = (dateStr) => dateStr ? dateStr.split('T')[0] : 'Never'
+
+let debounceTimer = null
+const debouncedFetch = () => {
+  clearTimeout(debounceTimer)
+  debounceTimer = setTimeout(() => {
+    currentPage.value = 1
+    fetchAssets()
+  }, 300)
+}
 
 const updateQuery = () => {
   const query = {}
@@ -54,14 +69,30 @@ const fetchAssets = async () => {
 }
 
 const handleToggle = async (asset) => {
-  await toggleAsset(asset.id)
-  fetchAssets()
+  try {
+    await toggleAsset(asset.id)
+    toast.success(`"${asset.name}" status toggled.`)
+    fetchAssets()
+  } catch (err) {
+    toast.error(err.response?.data?.error || 'Failed to toggle status.')
+  }
 }
 
-const handleDelete = async (asset) => {
-  if (!confirm(`Delete "${asset.name}"? This cannot be undone.`)) return
-  await deleteAsset(asset.id)
-  fetchAssets()
+const promptDelete = (asset) => {
+  assetToDelete.value = asset
+  showDeleteModal.value = true
+}
+
+const confirmDelete = async () => {
+  const asset = assetToDelete.value
+  showDeleteModal.value = false
+  try {
+    await deleteAsset(asset.id)
+    toast.success(`"${asset.name}" deleted.`)
+    fetchAssets()
+  } catch (err) {
+    toast.error(err.response?.data?.error || 'Failed to delete asset.')
+  }
 }
 
 const goToPage = (page) => {
@@ -69,7 +100,9 @@ const goToPage = (page) => {
   fetchAssets()
 }
 
-watch([search, filterType, filterStatus], () => {
+watch(search, debouncedFetch)
+
+watch([filterType, filterStatus], () => {
   currentPage.value = 1
   fetchAssets()
 })
@@ -141,9 +174,18 @@ onMounted(fetchAssets)
     <!-- Table -->
     <div v-else class="card">
       <div class="card-body p-0">
-        <AssetTable :assets="assets" @toggle="handleToggle" @delete="handleDelete" />
+        <AssetTable :assets="assets" @toggle="handleToggle" @delete="promptDelete" />
       </div>
     </div>
+
+    <ConfirmModal
+      :show="showDeleteModal"
+      title="Delete Asset"
+      :message="`Permanently delete &quot;${assetToDelete?.name}&quot;? This cannot be undone.`"
+      confirm-text="Delete"
+      @confirm="confirmDelete"
+      @cancel="showDeleteModal = false"
+    />
 
     <!-- Pagination -->
     <nav v-if="totalPages > 1" class="mt-3" aria-label="Asset pages">
