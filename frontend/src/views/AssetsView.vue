@@ -63,9 +63,14 @@ onMounted(fetchAssets)
         <h1 class="h3 mb-0">Assets</h1>
         <p class="text-muted mb-0">{{ total }} total asset{{ total !== 1 ? 's' : '' }}</p>
       </div>
-      <router-link to="/assets/new" class="btn btn-primary ms-auto">
-        <i class="bi bi-plus-lg me-1"></i>Add Asset
-      </router-link>
+      <div class="ms-auto d-flex gap-2">
+        <a :href="`/api/assets/export?search=${search}`" class="btn btn-outline-secondary">
+          <i class="bi bi-download me-1"></i>Export CSV
+        </a>
+        <router-link to="/assets/new" class="btn btn-primary">
+          <i class="bi bi-plus-lg me-1"></i>Add Asset
+        </router-link>
+      </div>
     </div>
 
     <!-- Search -->
