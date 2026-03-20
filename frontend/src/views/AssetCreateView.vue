@@ -7,6 +7,7 @@ import { getClients } from '../api/index.js'
 const router = useRouter()
 const clients = ref([])
 const saving = ref(false)
+const loading = ref(true)
 const error = ref(null)
 
 const form = ref({
@@ -20,8 +21,15 @@ const form = ref({
 })
 
 onMounted(async () => {
-  const data = await getClients()
-  clients.value = data.clients
+  try {
+    const data = await getClients()
+    clients.value = data.clients
+  } catch (err) {
+    error.value = 'Failed to load clients.'
+    console.error(err)
+  } finally {
+    loading.value = false
+  }
 })
 
 const handleSubmit = async () => {
@@ -56,7 +64,12 @@ const handleSubmit = async () => {
 
     <div v-if="error" class="alert alert-danger">{{ error }}</div>
 
-    <form @submit.prevent="handleSubmit" style="max-width: 540px">
+    <div v-if="loading" class="text-center py-5 text-muted">
+      <div class="spinner-border spinner-border-sm me-2"></div>
+      Loading…
+    </div>
+
+    <form v-else @submit.prevent="handleSubmit" style="max-width: 540px">
       <div class="mb-3">
         <label class="form-label fw-semibold">Name <span class="text-danger">*</span></label>
         <input v-model="form.name" type="text" class="form-control" />

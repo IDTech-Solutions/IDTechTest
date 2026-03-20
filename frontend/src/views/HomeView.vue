@@ -11,26 +11,32 @@ const stats = ref({
 })
 
 const loading = ref(true)
+const error = ref(null)
 
 onMounted(async () => {
-  const [assetsData, clientsData] = await Promise.all([
-    getAssets({ page: 1 }),
-    getClients(),
-  ])
+  try {
+    const [assetsData, clientsData] = await Promise.all([
+      getAssets({ page: 1 }),
+      getClients(),
+    ])
 
-  stats.value.totalAssets = assetsData.total
-  stats.value.totalClients = clientsData.clients.length
+    stats.value.totalAssets = assetsData.total
+    stats.value.totalClients = clientsData.clients.length
 
-  // Count by status — fetch all pages to tally (simplified: count from first page sample)
-  const statusCounts = { active: 0, inactive: 0, retired: 0 }
-  assetsData.assets.forEach((a) => {
-    if (statusCounts[a.status] !== undefined) statusCounts[a.status]++
-  })
-  stats.value.activeAssets = statusCounts.active
-  stats.value.inactiveAssets = statusCounts.inactive
-  stats.value.retiredAssets = statusCounts.retired
-
-  loading.value = false
+    // Count by status — fetch all pages to tally (simplified: count from first page sample)
+    const statusCounts = { active: 0, inactive: 0, retired: 0 }
+    assetsData.assets.forEach((a) => {
+      if (statusCounts[a.status] !== undefined) statusCounts[a.status]++
+    })
+    stats.value.activeAssets = statusCounts.active
+    stats.value.inactiveAssets = statusCounts.inactive
+    stats.value.retiredAssets = statusCounts.retired
+  } catch (err) {
+    error.value = 'Failed to load dashboard data. Is the backend running?'
+    console.error(err)
+  } finally {
+    loading.value = false
+  }
 })
 </script>
 
@@ -47,6 +53,8 @@ onMounted(async () => {
       <div class="spinner-border spinner-border-sm me-2"></div>
       Loading…
     </div>
+
+    <div v-else-if="error" class="alert alert-danger">{{ error }}</div>
 
     <div v-else>
       <div class="row g-3 mb-4">
