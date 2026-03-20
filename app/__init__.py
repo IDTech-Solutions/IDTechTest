@@ -35,6 +35,7 @@ def create_app(config_name=None):
         from app.routes.clients import clients_bp
         app.register_blueprint(assets_bp)
         app.register_blueprint(clients_bp)
+        db.create_all()
 
     @app.route('/', defaults={'path': ''})
     @app.route('/<path:path>')
