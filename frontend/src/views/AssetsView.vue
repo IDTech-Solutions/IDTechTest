@@ -1,23 +1,44 @@
 <script setup>
 import { ref, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { getAssets, toggleAsset, deleteAsset } from '../api/index.js'
 import AssetTable from '../components/AssetTable.vue'
 
+const route = useRoute()
+const router = useRouter()
+
 const assets = ref([])
 const total = ref(0)
-const currentPage = ref(1)
+const currentPage = ref(Number(route.query.page) || 1)
 const totalPages = ref(1)
-const search = ref('')
+const search = ref(route.query.search || '')
+const filterType = ref(route.query.type || '')
+const filterStatus = ref(route.query.status || '')
 const loading = ref(false)
 const error = ref(null)
 
 const formatDate = (dateStr) => dateStr ? dateStr.split('T')[0] : 'Never'
 
+const updateQuery = () => {
+  const query = {}
+  if (search.value) query.search = search.value
+  if (filterType.value) query.type = filterType.value
+  if (filterStatus.value) query.status = filterStatus.value
+  if (currentPage.value > 1) query.page = currentPage.value
+  router.replace({ query })
+}
+
 const fetchAssets = async () => {
   loading.value = true
   error.value = null
+  updateQuery()
   try {
-    const data = await getAssets({ search: search.value, page: currentPage.value })
+    const data = await getAssets({
+      search: search.value,
+      page: currentPage.value,
+      type: filterType.value,
+      status: filterStatus.value,
+    })
     assets.value = data.assets.map((a) => ({
       ...a,
       last_seen_formatted: formatDate(a.last_seen),
@@ -48,7 +69,7 @@ const goToPage = (page) => {
   fetchAssets()
 }
 
-watch(search, () => {
+watch([search, filterType, filterStatus], () => {
   currentPage.value = 1
   fetchAssets()
 })
@@ -64,7 +85,8 @@ onMounted(fetchAssets)
         <p class="text-muted mb-0">{{ total }} total asset{{ total !== 1 ? 's' : '' }}</p>
       </div>
       <div class="ms-auto d-flex gap-2">
-        <a :href="`/api/assets/export?search=${search}`" class="btn btn-outline-secondary">
+        <a :href="`/api/assets/export?search=${search}&type=${filterType}&status=${filterStatus}`"
+          class="btn btn-outline-secondary">
           <i class="bi bi-download me-1"></i>Export CSV
         </a>
         <router-link to="/assets/new" class="btn btn-primary">
@@ -82,19 +104,27 @@ onMounted(fetchAssets)
               <span class="input-group-text bg-transparent border-end-0">
                 <i class="bi bi-search text-muted"></i>
               </span>
-              <input
-                v-model="search"
-                type="text"
-                class="form-control border-start-0 ps-0"
-                placeholder="Search assets…"
-              />
+              <input v-model="search" type="text" class="form-control border-start-0 ps-0"
+                placeholder="Search assets…" />
             </div>
           </div>
-          <!--
-            Feature 3: Add "Asset Type" and "Status" filter dropdowns here.
-            The backend already accepts ?type= and ?status= query params on GET /api/assets.
-            Wire them up so selecting a filter re-fetches the list reactively.
-          -->
+          <div class="col-auto">
+            <select v-model="filterType" class="form-select">
+              <option value="">All Types</option>
+              <option value="workstation">Workstation</option>
+              <option value="server">Server</option>
+              <option value="network">Network</option>
+              <option value="peripheral">Peripheral</option>
+            </select>
+          </div>
+          <div class="col-auto">
+            <select v-model="filterStatus" class="form-select">
+              <option value="">All Statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+              <option value="retired">Retired</option>
+            </select>
+          </div>
         </div>
       </div>
     </div>
@@ -111,11 +141,7 @@ onMounted(fetchAssets)
     <!-- Table -->
     <div v-else class="card">
       <div class="card-body p-0">
-        <AssetTable
-          :assets="assets"
-          @toggle="handleToggle"
-          @delete="handleDelete"
-        />
+        <AssetTable :assets="assets" @toggle="handleToggle" @delete="handleDelete" />
       </div>
     </div>
 
@@ -127,12 +153,7 @@ onMounted(fetchAssets)
             <i class="bi bi-chevron-left"></i>
           </button>
         </li>
-        <li
-          v-for="p in totalPages"
-          :key="p"
-          class="page-item"
-          :class="{ active: p === currentPage }"
-        >
+        <li v-for="p in totalPages" :key="p" class="page-item" :class="{ active: p === currentPage }">
           <button class="page-link" @click="goToPage(p)">{{ p }}</button>
         </li>
         <li class="page-item" :class="{ disabled: currentPage === totalPages }">
