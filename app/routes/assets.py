@@ -2,12 +2,19 @@ import csv
 import io
 from flask import Blueprint, Response, jsonify, request
 from app import db
-from app.models import Asset, AuditLog
+from app.models import Asset, AuditLog, Client
 
 assets_bp = Blueprint('assets', __name__, url_prefix='/api')
 
 PER_PAGE = 10
+VALID_ASSET_TYPES = {'workstation', 'server', 'network', 'peripheral'}
+VALID_STATUSES = {'active', 'inactive', 'retired'}
 
+def _sanitize_str(value, max_length=200):
+    """Strip whitespace and truncate to max_length. Returns None for non-strings."""
+    if not isinstance(value, str):
+        return None
+    return value.strip()[:max_length]
 
 @assets_bp.route('/assets', methods=['GET'])
 def list_assets():
@@ -88,21 +95,34 @@ def create_asset():
     if not data:
         return jsonify({'error': 'Request body must be JSON'}), 400
 
-    name = data.get('name')
-    asset_type = data.get('asset_type')
+    name = _sanitize_str(data.get('name'))
+    asset_type = _sanitize_str(data.get('asset_type'), 50)
     client_id = data.get('client_id')
 
     if not name or not asset_type or not client_id:
         return jsonify({'error': 'name, asset_type, and client_id are required'}), 400
 
+    if asset_type not in VALID_ASSET_TYPES:
+        return jsonify({'error': f'asset_type must be one of: {", ".join(sorted(VALID_ASSET_TYPES))}'}), 400
+
+    if not isinstance(client_id, int):
+        return jsonify({'error': 'client_id must be an integer'}), 400
+
+    if not Client.query.get(client_id):
+        return jsonify({'error': 'Client not found'}), 404
+
+    status = _sanitize_str(data.get('status', 'active'), 50)
+    if status not in VALID_STATUSES:
+        return jsonify({'error': f'status must be one of: {", ".join(sorted(VALID_STATUSES))}'}), 400
+
     asset = Asset(
         name=name,
         asset_type=asset_type,
         client_id=client_id,
-        serial_number=data.get('serial_number'),
-        assigned_to=data.get('assigned_to'),
-        notes=data.get('notes'),
-        status=data.get('status', 'active'),
+        serial_number=_sanitize_str(data.get('serial_number'), 100),
+        assigned_to=_sanitize_str(data.get('assigned_to')),
+        notes=_sanitize_str(data.get('notes'), 5000),
+        status=status,
     )
     db.session.add(asset)
     db.session.commit()
@@ -117,17 +137,33 @@ def update_asset(asset_id):
         return jsonify({'error': 'Request body must be JSON'}), 400
 
     if 'name' in data:
-        asset.name = data['name']
+        name = _sanitize_str(data['name'])
+        if not name:
+            return jsonify({'error': 'name cannot be empty'}), 400
+        asset.name = name
+
     if 'asset_type' in data:
-        asset.asset_type = data['asset_type']
+        asset_type = _sanitize_str(data['asset_type'], 50)
+        if asset_type not in VALID_ASSET_TYPES:
+            return jsonify({'error': f'asset_type must be one of: {", ".join(sorted(VALID_ASSET_TYPES))}'}), 400
+        asset.asset_type = asset_type
+
     if 'serial_number' in data:
-        asset.serial_number = data['serial_number']
+        asset.serial_number = _sanitize_str(data['serial_number'], 100)
+
     if 'assigned_to' in data:
-        asset.assigned_to = data['assigned_to']
+        asset.assigned_to = _sanitize_str(data['assigned_to'])
+
     if 'notes' in data:
-        asset.notes = data['notes']
+        asset.notes = _sanitize_str(data['notes'], 5000)
+
     if 'client_id' in data:
-        asset.client_id = data['client_id']
+        client_id = data['client_id']
+        if not isinstance(client_id, int):
+            return jsonify({'error': 'client_id must be an integer'}), 400
+        if not Client.query.get(client_id):
+            return jsonify({'error': 'Client not found'}), 404
+        asset.client_id = client_id
 
     db.session.commit()
     return jsonify(asset.to_dict())
