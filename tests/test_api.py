@@ -78,17 +78,19 @@ def test_create_asset_success(flask_client):
 
 def test_create_asset_missing_fields(flask_client):
     """
-    TODO: Implement this test.
-
     POST /api/assets with required fields missing should return 400, not 500.
     The response body should contain an 'error' key with a descriptive message.
 
     Required fields: name, asset_type, client_id
     """
-    # TODO: send a POST with an empty (or incomplete) body and assert:
-    #   - status code is 400
-    #   - response JSON contains an 'error' key
-    pass
+    response = flask_client.post(
+        '/api/assets',
+        data=json.dumps({}),
+        content_type='application/json',
+    )
+    assert response.status_code == 400
+    data = json.loads(response.data)
+    assert 'error' in data
 
 
 # ---------------------------------------------------------------------------
@@ -107,8 +109,6 @@ def test_toggle_active_asset_becomes_inactive(flask_client):
 
 def test_toggle_inactive_asset_becomes_active(flask_client):
     """
-    TODO: Implement this test.
-
     Toggling an inactive asset should restore it to 'active', NOT set it to 'retired'.
     Asset 2 is seeded with status='inactive' (see conftest.py).
 
@@ -116,8 +116,10 @@ def test_toggle_inactive_asset_becomes_active(flask_client):
       - status code is 200
       - returned status is 'active'
     """
-    # TODO: implement this test
-    pass
+    response = flask_client.post('/api/assets/2/toggle')
+    assert response.status_code == 200
+    data = json.loads(response.data)
+    assert data['status'] == 'active'
 
 
 # ---------------------------------------------------------------------------
@@ -147,8 +149,6 @@ def test_get_client_includes_assets(flask_client):
 
 def test_delete_client_with_assets_fails(flask_client):
     """
-    TODO: Implement this test.
-
     Deleting a client that still has assets assigned should return a 409 (Conflict),
     not a 500 Internal Server Error.
 
@@ -158,5 +158,7 @@ def test_delete_client_with_assets_fails(flask_client):
       - status code is 409
       - response JSON contains an 'error' key
     """
-    # TODO: implement this test
-    pass
+    response = flask_client.delete('/api/clients/1')
+    assert response.status_code == 409
+    data = json.loads(response.data)
+    assert 'error' in data
