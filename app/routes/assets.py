@@ -104,11 +104,7 @@ def delete_asset(asset_id):
 @assets_bp.route('/assets/<int:asset_id>/toggle', methods=['POST'])
 def toggle_asset_status(asset_id):
     asset = Asset.query.get_or_404(asset_id)
-
-    if asset.status == 'active':
-        asset.status = 'inactive'
-    elif asset.status == 'inactive':
-        asset.status = 'retired'
+    asset.status = 'inactive' if asset.status == 'active' else 'active'
     # retired assets cannot be toggled further
 
     db.session.commit()
