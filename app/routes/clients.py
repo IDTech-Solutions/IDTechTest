@@ -55,6 +55,9 @@ def update_client(client_id):
 def delete_client(client_id):
     client = Client.query.get_or_404(client_id)
 
+    if Asset.query.filter_by(client_id=client_id).first():
+        return jsonify({'error': 'Cannot delete client with associated assets'}), 409
+
     db.session.delete(client)
     db.session.commit()
     return jsonify({'message': 'Client deleted'}), 200
