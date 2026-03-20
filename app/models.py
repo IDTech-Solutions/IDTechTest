@@ -55,3 +55,26 @@ class Asset(db.Model):
             'notes': self.notes,
             'created_at': self.created_at.isoformat(),
         }
+
+
+class AuditLog(db.Model):
+    __tablename__ = 'audit_logs'
+
+    id = db.Column(db.Integer, primary_key=True)
+    asset_id = db.Column(db.Integer, db.ForeignKey('assets.id'), nullable=False)
+    previous_status = db.Column(db.String(50), nullable=False)
+    new_status = db.Column(db.String(50), nullable=False)
+    requester_ip = db.Column(db.String(45))
+    timestamp = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
+    asset = db.relationship('Asset', backref='audit_logs')
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'asset_id': self.asset_id,
+            'previous_status': self.previous_status,
+            'new_status': self.new_status,
+            'requester_ip': self.requester_ip,
+            'timestamp': self.timestamp.isoformat(),
+        }

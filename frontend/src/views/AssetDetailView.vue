@@ -1,12 +1,13 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getAsset, toggleAsset, decommissionAsset, deleteAsset } from '../api/index.js'
+import { getAsset, getAssetAudit, toggleAsset, decommissionAsset, deleteAsset } from '../api/index.js'
 import StatusBadge from '../components/StatusBadge.vue'
 
 const route = useRoute()
 const router = useRouter()
 const asset = ref(null)
+const auditLogs = ref([])
 const loading = ref(true)
 const error = ref(null)
 
@@ -14,6 +15,8 @@ const loadAsset = async () => {
   loading.value = true
   try {
     asset.value = await getAsset(route.params.id)
+    const audit = await getAssetAudit(route.params.id)
+    auditLogs.value = audit.audit_logs
   } catch (err) {
     error.value = err.response?.status === 404 ? 'Asset not found.' : 'Failed to load asset.'
   } finally {
@@ -111,11 +114,24 @@ onMounted(loadAsset)
         </div>
       </div>
 
-      <!--
-        Feature 2: Audit Log
-        Add a section below that fetches and displays the status change history
-        for this asset from GET /api/assets/<id>/audit.
-      -->
+      <!-- Audit Log -->
+      <div class="card mb-4">
+        <div class="card-header fw-semibold">Audit Log</div>
+        <div v-if="auditLogs.length === 0" class="card-body text-muted">
+          No status changes recorded yet.
+        </div>
+        <ul v-else class="list-group list-group-flush">
+          <li v-for="log in auditLogs" :key="log.id" class="list-group-item d-flex justify-content-between align-items-center">
+            <div>
+              <span class="text-capitalize">{{ log.previous_status }}</span>
+              <i class="bi bi-arrow-right mx-1"></i>
+              <span class="text-capitalize">{{ log.new_status }}</span>
+              <small class="text-muted ms-2">from {{ log.requester_ip }}</small>
+            </div>
+            <small class="text-muted">{{ formatDate(log.timestamp) }}</small>
+          </li>
+        </ul>
+      </div>
 
       <div class="d-flex gap-2 flex-wrap">
         <button
