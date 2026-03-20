@@ -67,7 +67,7 @@ class AuditLog(db.Model):
     requester_ip = db.Column(db.String(45))
     timestamp = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
-    asset = db.relationship('Asset', backref='audit_logs')
+    asset = db.relationship('Asset', backref=db.backref('audit_logs', cascade='all, delete-orphan'))
 
     def to_dict(self):
         return {
