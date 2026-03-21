@@ -157,6 +157,12 @@ def update_asset(asset_id):
     if 'notes' in data:
         asset.notes = _sanitize_str(data['notes'], 5000)
 
+    if 'status' in data:
+        status = _sanitize_str(data['status'], 50)
+        if status not in VALID_STATUSES:
+            return jsonify({'error': f'status must be one of: {", ".join(sorted(VALID_STATUSES))}'}), 400
+        asset.status = status
+
     if 'client_id' in data:
         client_id = data['client_id']
         if not isinstance(client_id, int):
