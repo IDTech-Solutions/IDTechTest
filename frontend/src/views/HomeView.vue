@@ -15,22 +15,19 @@ const error = ref(null)
 
 onMounted(async () => {
   try {
-    const [assetsData, clientsData] = await Promise.all([
+    const [allData, activeData, inactiveData, retiredData, clientsData] = await Promise.all([
       getAssets({ page: 1 }),
+      getAssets({ page: 1, status: 'active' }),
+      getAssets({ page: 1, status: 'inactive' }),
+      getAssets({ page: 1, status: 'retired' }),
       getClients(),
     ])
 
-    stats.value.totalAssets = assetsData.total
+    stats.value.totalAssets = allData.total
+    stats.value.activeAssets = activeData.total
+    stats.value.inactiveAssets = inactiveData.total
+    stats.value.retiredAssets = retiredData.total
     stats.value.totalClients = clientsData.clients.length
-
-    // Count by status — fetch all pages to tally (simplified: count from first page sample)
-    const statusCounts = { active: 0, inactive: 0, retired: 0 }
-    assetsData.assets.forEach((a) => {
-      if (statusCounts[a.status] !== undefined) statusCounts[a.status]++
-    })
-    stats.value.activeAssets = statusCounts.active
-    stats.value.inactiveAssets = statusCounts.inactive
-    stats.value.retiredAssets = statusCounts.retired
   } catch (err) {
     error.value = 'Failed to load dashboard data. Is the backend running?'
     console.error(err)
