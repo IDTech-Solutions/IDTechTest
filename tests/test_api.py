@@ -5,6 +5,8 @@ Some tests are already written to demonstrate the testing patterns used here.
 The TODOs are yours to complete as part of the assessment.
 """
 import json
+from csv import DictReader
+from io import StringIO
 
 
 # ---------------------------------------------------------------------------
@@ -53,6 +55,49 @@ def test_get_asset_not_found(flask_client):
     assert response.status_code == 404
 
 
+def test_get_asset_audit_history(flask_client):
+    """GET /api/assets/<id>/audit returns status change history for the asset."""
+    toggle_response = flask_client.post('/api/assets/1/toggle')
+    assert toggle_response.status_code == 200
+
+    response = flask_client.get('/api/assets/1/audit')
+    assert response.status_code == 200
+
+    data = json.loads(response.data)
+    assert 'history' in data
+    assert len(data['history']) == 1
+    assert data['history'][0]['asset_id'] == 1
+    assert data['history'][0]['previous_status'] == 'active'
+    assert data['history'][0]['new_status'] == 'inactive'
+    assert data['history'][0]['requester_ip'] == '127.0.0.1'
+    assert 'timestamp' in data['history'][0]
+
+
+def test_export_assets_csv_returns_downloadable_file(flask_client):
+    """GET /api/assets/export returns CSV with download headers."""
+    response = flask_client.get('/api/assets/export')
+    assert response.status_code == 200
+    assert response.mimetype == 'text/csv'
+    assert response.headers['Content-Disposition'] == 'attachment; filename=assets.csv'
+
+    rows = list(DictReader(StringIO(response.get_data(as_text=True))))
+    assert len(rows) == 12
+    assert rows[0]['name'] == 'Backup NAS'
+    assert rows[-1]['name'] == 'Workstation Beta'
+
+
+def test_export_assets_csv_respects_filters(flask_client):
+    """CSV export applies search, type, and status filters like list endpoint."""
+    response = flask_client.get('/api/assets/export?search=Router&type=network&status=active')
+    assert response.status_code == 200
+
+    rows = list(DictReader(StringIO(response.get_data(as_text=True))))
+    assert len(rows) == 1
+    assert rows[0]['name'] == 'Edge Router'
+    assert rows[0]['asset_type'] == 'network'
+    assert rows[0]['status'] == 'active'
+
+
 # ---------------------------------------------------------------------------
 # Assets — create
 # ---------------------------------------------------------------------------
@@ -85,10 +130,18 @@ def test_create_asset_missing_fields(flask_client):
 
     Required fields: name, asset_type, client_id
     """
-    # TODO: send a POST with an empty (or incomplete) body and assert:
-    #   - status code is 400
-    #   - response JSON contains an 'error' key
-    pass
+    payload = {
+        'name': 'Missing Required Fields Asset',
+    }
+    response = flask_client.post(
+        '/api/assets',
+        data=json.dumps(payload),
+        content_type='application/json',
+    )
+
+    assert response.status_code == 400
+    data = json.loads(response.data)
+    assert 'error' in data
 
 
 # ---------------------------------------------------------------------------
@@ -116,8 +169,26 @@ def test_toggle_inactive_asset_becomes_active(flask_client):
       - status code is 200
       - returned status is 'active'
     """
-    # TODO: implement this test
-    pass
+    response = flask_client.post('/api/assets/2/toggle')
+    assert response.status_code == 200
+
+    data = json.loads(response.data)
+    assert data['status'] == 'active'
+
+
+def test_decommission_logs_audit_entry(flask_client):
+    """Decommissioning an asset writes an audit history record."""
+    response = flask_client.post('/api/assets/1/decommission')
+    assert response.status_code == 200
+    data = json.loads(response.data)
+    assert data['status'] == 'retired'
+
+    audit_response = flask_client.get('/api/assets/1/audit')
+    assert audit_response.status_code == 200
+    audit_data = json.loads(audit_response.data)
+    assert len(audit_data['history']) == 1
+    assert audit_data['history'][0]['previous_status'] == 'active'
+    assert audit_data['history'][0]['new_status'] == 'retired'
 
 
 # ---------------------------------------------------------------------------
@@ -158,5 +229,8 @@ def test_delete_client_with_assets_fails(flask_client):
       - status code is 409
       - response JSON contains an 'error' key
     """
-    # TODO: implement this test
-    pass
+    response = flask_client.delete('/api/clients/1')
+    assert response.status_code == 409
+
+    data = json.loads(response.data)
+    assert 'error' in data
