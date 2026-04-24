@@ -1,23 +1,66 @@
 <script setup>
-import { ref, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { getAssets, toggleAsset, deleteAsset } from '../api/index.js'
 import AssetTable from '../components/AssetTable.vue'
+import ToastNotification from '../components/ToastNotification.vue'
+import ConfirmModal from '../components/ConfirmModal.vue'
+import { useToast } from '../composables/useToast.js'
+import { useConfirm } from '../composables/useConfirm.js'
+
+const route = useRoute()
+const router = useRouter()
 
 const assets = ref([])
 const total = ref(0)
-const currentPage = ref(1)
+const currentPage = ref(parseInt(route.query.page) || 1)
 const totalPages = ref(1)
-const search = ref('')
+const search = ref(route.query.search || '')
+const filterType = ref(route.query.type || '')
+const filterStatus = ref(route.query.status || '')
 const loading = ref(false)
+const exporting = ref(false)
 const error = ref(null)
 
-const formatDate = (dateStr) => dateStr.split('T')[0]
+const { toast, showToast, closeToast } = useToast()
+const { confirmModal, showConfirm, handleConfirm, cancelConfirm } = useConfirm()
+
+const assetTypes = ['workstation', 'server', 'network', 'peripheral']
+const statuses = ['active', 'inactive', 'retired']
+
+const activeFilterCount = computed(() => {
+  return [search.value, filterType.value, filterStatus.value].filter(Boolean).length
+})
+
+const clearFilters = () => {
+  search.value = ''
+  filterType.value = ''
+  filterStatus.value = ''
+}
+
+const formatDate = (dateStr) => dateStr ? dateStr.split('T')[0] : 'N/A'
+
+const exportUrl = computed(() => {
+  const params = new URLSearchParams()
+  if (search.value) params.set('search', search.value)
+  if (filterType.value) params.set('type', filterType.value)
+  if (filterStatus.value) params.set('status', filterStatus.value)
+  const qs = params.toString()
+  return `/api/assets/export${qs ? '?' + qs : ''}`
+})
 
 const fetchAssets = async () => {
   loading.value = true
   error.value = null
+
+  const query = {}
+  if (search.value) query.search = search.value
+  if (filterType.value) query.type = filterType.value
+  if (filterStatus.value) query.status = filterStatus.value
+  router.replace({ query: { ...query, ...(currentPage.value > 1 ? { page: currentPage.value } : {}) } })
+
   try {
-    const data = await getAssets({ search: search.value, page: currentPage.value })
+    const data = await getAssets({ search: search.value, page: currentPage.value, type: filterType.value, status: filterStatus.value })
     assets.value = data.assets.map((a) => ({
       ...a,
       last_seen_formatted: formatDate(a.last_seen),
@@ -32,15 +75,44 @@ const fetchAssets = async () => {
   }
 }
 
+const handleExport = async () => {
+  exporting.value = true
+  try {
+    const response = await fetch(exportUrl.value)
+    const blob = await response.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    const today = new Date().toISOString().split('T')[0]
+    a.download = `assets-${today}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  } catch (err) {
+    console.error('Export failed:', err)
+  } finally {
+    exporting.value = false
+  }
+}
+
 const handleToggle = async (asset) => {
   await toggleAsset(asset.id)
+  const newStatus = asset.status === 'active' ? 'inactive' : 'active'
+  showToast(`${asset.name} marked as ${newStatus}`)
   fetchAssets()
 }
 
 const handleDelete = async (asset) => {
-  if (!confirm(`Delete "${asset.name}"? This cannot be undone.`)) return
-  await deleteAsset(asset.id)
-  fetchAssets()
+  showConfirm({
+    title: 'Delete Asset',
+    message: `Permanently delete "${asset.name}"? This cannot be undone.`,
+    confirmText: 'Delete',
+    confirmClass: 'btn-danger',
+    onConfirm: async () => {
+      await deleteAsset(asset.id)
+      showToast(`${asset.name} deleted`, 'warning')
+      fetchAssets()
+    },
+  })
 }
 
 const goToPage = (page) => {
@@ -48,7 +120,17 @@ const goToPage = (page) => {
   fetchAssets()
 }
 
+let searchTimeout = null
+
 watch(search, () => {
+  clearTimeout(searchTimeout)
+  searchTimeout = setTimeout(() => {
+    currentPage.value = 1
+    fetchAssets()
+  }, 300)
+})
+
+watch([filterType, filterStatus], () => {
   currentPage.value = 1
   fetchAssets()
 })
@@ -66,6 +148,15 @@ onMounted(fetchAssets)
       <router-link to="/assets/new" class="btn btn-primary ms-auto">
         <i class="bi bi-plus-lg me-1"></i>Add Asset
       </router-link>
+      <button
+        class="btn btn-success ms-2"
+        :disabled="total === 0 || exporting"
+        @click="handleExport"
+      >
+        <span v-if="exporting" class="spinner-border spinner-border-sm me-1"></span>
+        <i v-else class="bi bi-download me-1"></i>
+        {{ exporting ? 'Exporting…' : 'Export CSV' }}
+      </button>
     </div>
 
     <!-- Search -->
@@ -85,11 +176,23 @@ onMounted(fetchAssets)
               />
             </div>
           </div>
-          <!--
-            Feature 3: Add "Asset Type" and "Status" filter dropdowns here.
-            The backend already accepts ?type= and ?status= query params on GET /api/assets.
-            Wire them up so selecting a filter re-fetches the list reactively.
-          -->
+          <div class="col-auto">
+            <select v-model="filterType" class="form-select form-select-sm">
+              <option value="">All Types</option>
+              <option v-for="t in assetTypes" :key="t" :value="t">{{ t.charAt(0).toUpperCase() + t.slice(1) }}</option>
+            </select>
+          </div>
+          <div class="col-auto">
+            <select v-model="filterStatus" class="form-select form-select-sm">
+              <option value="">All Statuses</option>
+              <option v-for="s in statuses" :key="s" :value="s">{{ s.charAt(0).toUpperCase() + s.slice(1) }}</option>
+            </select>
+          </div>
+          <div v-if="activeFilterCount > 0" class="col-auto">
+            <button class="btn btn-sm btn-outline-danger" @click="clearFilters" title="Clear all filters">
+              <i class="bi bi-funnel me-1"></i>Clear Filters
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -137,5 +240,22 @@ onMounted(fetchAssets)
         </li>
       </ul>
     </nav>
+
+    <ToastNotification
+      :show="toast.show"
+      :message="toast.message"
+      :type="toast.type"
+      @close="closeToast"
+    />
+
+    <ConfirmModal
+      :show="confirmModal.show"
+      :title="confirmModal.title"
+      :message="confirmModal.message"
+      :confirm-text="confirmModal.confirmText"
+      :confirm-class="confirmModal.confirmClass"
+      @confirm="handleConfirm"
+      @cancel="cancelConfirm"
+    />
   </div>
 </template>

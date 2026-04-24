@@ -11,26 +11,31 @@ const stats = ref({
 })
 
 const loading = ref(true)
+const error = ref(null)
 
 onMounted(async () => {
-  const [assetsData, clientsData] = await Promise.all([
-    getAssets({ page: 1 }),
-    getClients(),
-  ])
+  try {
+    const [assetsData, clientsData] = await Promise.all([
+      getAssets({ page: 1 }),
+      getClients(),
+    ])
 
-  stats.value.totalAssets = assetsData.total
-  stats.value.totalClients = clientsData.clients.length
+    stats.value.totalAssets = assetsData.total
+    stats.value.totalClients = clientsData.clients.length
 
-  // Count by status — fetch all pages to tally (simplified: count from first page sample)
-  const statusCounts = { active: 0, inactive: 0, retired: 0 }
-  assetsData.assets.forEach((a) => {
-    if (statusCounts[a.status] !== undefined) statusCounts[a.status]++
-  })
-  stats.value.activeAssets = statusCounts.active
-  stats.value.inactiveAssets = statusCounts.inactive
-  stats.value.retiredAssets = statusCounts.retired
-
-  loading.value = false
+    const statusCounts = { active: 0, inactive: 0, retired: 0 }
+    assetsData.assets.forEach((a) => {
+      if (statusCounts[a.status] !== undefined) statusCounts[a.status]++
+    })
+    stats.value.activeAssets = statusCounts.active
+    stats.value.inactiveAssets = statusCounts.inactive
+    stats.value.retiredAssets = statusCounts.retired
+  } catch (err) {
+    error.value = 'Failed to load dashboard data. Is the backend running?'
+    console.error(err)
+  } finally {
+    loading.value = false
+  }
 })
 </script>
 
@@ -42,6 +47,8 @@ onMounted(async () => {
         <p class="text-muted mb-0">IT Asset Overview</p>
       </div>
     </div>
+
+    <div v-if="error" class="alert alert-danger">{{ error }}</div>
 
     <div v-if="loading" class="text-center py-5 text-muted">
       <div class="spinner-border spinner-border-sm me-2"></div>
@@ -123,7 +130,7 @@ onMounted(async () => {
               <i class="bi bi-building display-4 text-secondary mb-3 d-block"></i>
               <h5>Manage Clients</h5>
               <p class="text-muted">Browse client organizations and their associated assets.</p>
-              <router-link to="/clients" class="btn btn-outline-secondary">
+              <router-link to="/clients" class="btn btn-primary">
                 <i class="bi bi-arrow-right me-1"></i>Go to Clients
               </router-link>
             </div>
